@@ -43,8 +43,22 @@ const claims = [
 ]
 const fails = [
   ...claims.filter((x) => !readme.includes(x)).map((x) => `README does not say: "${x.replace(/\n/g, ' / ')}"`),
-  ...(html.includes(headline) ? [] : [`index.html does not carry the headline: "${headline}"`]),
 ]
+/*
+ * And the h1 itself, by equality. The sentence is in the meta tags too, so
+ * `html.includes(headline)` was satisfied by those while the h1 shipped empty,
+ * and would be satisfied again by a figure typed into the h1 alone. The `<em>`
+ * the page writes around one number is stripped before comparing, because the
+ * markup carries it and the gate's sentence does not.
+ */
+const shippedH1 = (() => {
+  const m1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)
+  return m1 === null ? null : m1[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+})()
+if (shippedH1 === null) fails.push('index.html has no h1, so the page ships no headline to a reader without javascript')
+else if (shippedH1 === '') fails.push('index.html ships an empty h1, so a reader without javascript has no headline')
+else if (shippedH1 !== headline) fails.push(`the h1 in index.html says\n      "${shippedH1}"\n      and the measurement says\n      "${headline}"`)
+
 const DASHES = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]| -{1,2} `)
 if (DASHES.test(readme.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, ''))) fails.push('README uses a dash as punctuation')
 if (fails.length) { console.error(fails.map((x) => 'FAIL  ' + x).join('\n')); process.exit(1) }
