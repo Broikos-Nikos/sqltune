@@ -45,6 +45,35 @@ try {
     const at = `at ${w}`
 
     const headline = (await page.textContent('#headline'))!.trim()
+    /*
+     * And it is a headline somebody can see.
+     *
+     * `textContent` includes text nobody gets: the auditor passed `hidden`,
+     * an inline `display: none`, `opacity: 0`, an off-screen position and a
+     * stylesheet rule `#headline { display: none }` through every check on
+     * 2026-12-24, and the stylesheet rule through this gate's full browser run
+     * as well, because the sentence was in the DOM and the gates compared the
+     * sentence. The markup checks refuse the attribute forms before a browser
+     * starts; this is the one that sees a rule in a stylesheet.
+     */
+    const seenHeadline = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('#headline')
+      if (el === null) return { there: false, why: 'there is no #headline' }
+      const s = getComputedStyle(el)
+      const r = el.getBoundingClientRect()
+      if (s.display === 'none') return { there: false, why: 'display is none' }
+      if (s.visibility !== 'visible') return { there: false, why: `visibility is ${s.visibility}` }
+      if (Number(s.opacity) < 0.1) return { there: false, why: `opacity is ${s.opacity}` }
+      if (r.width < 1 || r.height < 1) return { there: false, why: `its box is ${Math.round(r.width)} by ${Math.round(r.height)}` }
+      if (r.right < 0 || r.left > document.documentElement.clientWidth) return { there: false, why: 'it is outside the page' }
+      if ((el.textContent ?? '').trim() !== (el.innerText ?? '').trim()) {
+        return { there: false, why: 'its text is in the DOM and not in what a reader gets' }
+      }
+      return { there: true, why: '' }
+    })
+    if (!seenHeadline.there) {
+      expect(false, `${at}: the headline is in the markup and not on the screen: ${seenHeadline.why}`)
+    }
     const want = `A LoRA adapter, trained in ${Math.round(TR.seconds / 60)} minutes on ${fmt(TR.examples)} examples, took a 1.5B model from ${pct(B.all.rate)} to ${pct(T.all.rate)} right on one shop's questions. On the kinds of question it never trained on: ${pct(B.split.unseen.rate)} to ${pct(T.split.unseen.rate)}.`
     expect(headline === want, `${at}: the headline reads "${headline}", the measurement says "${want}"`)
 
